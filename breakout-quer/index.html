@@ -1,7 +1,13 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Breakout">
+<meta name="theme-color" content="#0b1030">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Kipp-Breakout quer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
@@ -18,20 +24,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-u
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
-.hud{display:flex;align-items:center;gap:14px;padding:4px 12px}
-.hud h1{font:400 15px/1 Bungee,sans-serif;margin:0;white-space:nowrap}
-.hud h1 span{color:var(--acc)}
-.st{display:flex;gap:14px;align-items:center;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
-.st small{color:var(--dim);font-weight:400;font-size:13px;margin-inline-end:4px}
-.lives{display:flex;gap:4px;align-items:center;min-width:35px}.lives i{width:8px;height:8px;border-radius:50%;background:var(--acc)}
-.hint{flex:1;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cal{font:600 13px Rubik,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2b3375;border-radius:10px;min-height:32px;padding:0 10px;white-space:nowrap}
+.stage{flex:1;min-height:0;position:relative;touch-action:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+canvas{display:block}
+.cal{position:absolute;top:calc(env(safe-area-inset-top) + 4px);right:calc(env(safe-area-inset-right) + 6px);font:600 12px Rubik,sans-serif;color:var(--dim);background:#141a44cc;border:1px solid #2b3375;border-radius:9px;min-height:30px;padding:0 10px;white-space:nowrap}
 .cal:focus-visible{outline:2px solid var(--acc)}
-</style>
-<header class="hud"><h1>Kipp<span>-</span>Breakout</h1><div class="st"><div><small>Pkt</small><b id="score">0</b></div><div><small>Lvl</small><b id="lvl">1</b></div><div class="lives" id="lives"></div></div><span class="hint" id="hint">Steuerung: Neigung · am Rechner Pfeiltasten</span><button class="cal" id="cal">Kalibrieren</button></header>
-<style>
-.stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;padding:0 8px 6px;touch-action:none}
-canvas{display:block;border-radius:14px;box-shadow:0 0 0 2px #232a66,0 12px 30px #0008}
 .ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:12px;cursor:pointer}
 .ov[hidden]{display:none}
 .card{background:#0b1030e8;border:2px solid #2b3375;border-radius:18px;padding:16px 20px;max-width:440px}
@@ -45,12 +41,12 @@ canvas{display:block;border-radius:14px;box-shadow:0 0 0 2px #232a66,0 12px 30px
 .phone{width:54px;height:96px;border:4px solid var(--acc);border-radius:12px;margin:0 auto;animation:turn 2.4s ease-in-out infinite}
 @keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 </style>
-<main class="stage" id="stage"><canvas id="cv"></canvas>
-<div class="ov" id="ov" role="button" tabindex="0"><div class="card"><h2 id="ovT">Quer halten &amp; kippen</h2><p id="ovP">Neige das iPhone nach links oder rechts – je stärker, desto schneller fährt das Paddle. Wie ein Lenkrad drehen geht auch.</p><p id="ovP2">Der Ball startet von selbst, sobald die drei Punkte verschwunden sind.</p><div class="go" id="ovB">Tippen zum Starten</div></div></div>
+<main class="stage" id="stage"><canvas id="cv"></canvas><button class="cal" id="cal">Kalibrieren</button>
+<div class="ov" id="ov" role="button" tabindex="0"><div class="card"><h2 id="ovT">Quer halten &amp; kippen</h2><p id="ovP">Neige das iPhone nach links oder rechts – je stärker, desto schneller fährt das Paddle. Wie ein Lenkrad drehen geht auch.</p><p id="ovP2">Der Ball startet von selbst, sobald die drei Punkte verschwunden sind. Für Vollbild: Teilen → „Zum Home-Bildschirm“.</p><div class="go" id="ovB">Tippen zum Starten</div></div></div>
 </main>
 <div class="rot" id="rot" hidden><div><div class="phone"></div><h2>Bitte quer halten</h2><p>Diese Version ist fürs Querformat gebaut.</p></div></div>
 <script>{
-const W=640,H=360,$=id=>document.getElementById(id);
+let W=640;const H=360,$=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),ov=$('ov');
 const COLORS=['#ff5d73','#ff8a4d','#ffc94d','#7be37f','#4dc3ff'];
 const PW=84,PH=11,PY=332,R=6,STEP=.6,MAXV=720;
@@ -60,21 +56,27 @@ const pad={x:W/2};
 const ball={x:W/2,y:PY-R,vx:0,vy:0,sp:0};
 let bricks=[],parts=[],trail=[];
 
-function fit(){const r=stage.getBoundingClientRect();const s=Math.max(.1,Math.min((r.width-16)/W,(r.height-6)/H));const d=window.devicePixelRatio||1;
- cv.style.width=W*s+'px';cv.style.height=H*s+'px';cv.width=Math.round(W*s*d);cv.height=Math.round(H*s*d);ctx.setTransform(s*d,0,0,s*d,0,0)}
-const ro=new ResizeObserver(fit);ro.observe(stage);
+/* Spielfeld füllt den ganzen (sicheren) Bildschirm: Höhe fix 360, Breite passt sich an */
+function fit(){const cs=getComputedStyle(stage),r=stage.getBoundingClientRect();
+ const w=r.width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),h=r.height-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+ if(w<10||h<10||h>w)return;
+ const nw=Math.max(480,Math.round(H*w/h));
+ if(nw!==W){const k=nw/W;W=nw;if(state==='title')build();else{for(const b of bricks){b.x=16+(b.x-16)*(W-32)/((W/k)-32);b.w*=(W-32)/((W/k)-32)}pad.x*=k;ball.x*=k;for(const p of trail)p.x*=k}stars.forEach(s=>s[0]*=k)}
+ const s=h/H,d=window.devicePixelRatio||1;
+ cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*d);cv.height=Math.round(h*d);ctx.setTransform(s*d,0,0,s*d,0,0)}
 
-const COLS=12,ROWS=5;
+const ROWS=5;let COLS=12;
 const LAYOUTS=[
  (r,c)=>r<4?1:0,
  (r,c)=>r<2?2:1,
- (r,c)=>Math.abs(c-5.5)<=6-r*1.1?(r<2?2:1):0,
+ (r,c)=>Math.abs(c-(COLS-1)/2)<=COLS/2-r*COLS/11?(r<2?2:1):0,
  (r,c)=>(r+c)%2?2:1
 ];
-function build(){bricks=[];const f=LAYOUTS[(level-1)%LAYOUTS.length],bw=(W-32-(COLS-1)*5)/COLS,bh=14;
- for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const hp=f(r,c);if(hp)bricks.push({x:16+c*(bw+5),y:30+r*(bh+6),w:bw,h:bh,hp,col:COLORS[r]})}}
+function build(){COLS=Math.max(8,Math.round((W-32)/52));bricks=[];const f=LAYOUTS[(level-1)%LAYOUTS.length],bw=(W-32-(COLS-1)*5)/COLS,bh=14;
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const hp=f(r,c);if(hp)bricks.push({x:16+c*(bw+5),y:34+r*(bh+6),w:bw,h:bh,hp,col:COLORS[r]})}}
 function baseSpeed(){return 240+level*18}
-function hud(){$('score').textContent=score;$('lvl').textContent=level;$('lives').innerHTML='<i></i>'.repeat(Math.max(0,lives))}
+let msg='',msgT=0;
+function toast(m){msg=m;msgT=3}
 
 /* Ton */
 let ac=null;
@@ -97,7 +99,7 @@ async function enableTilt(){
   try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw 0}
    if(!listening){addEventListener('deviceorientation',onOri);listening=true}}catch(e){}
  }
- setTimeout(()=>{if(gotTilt){mode='tilt';$('hint').textContent='Steuerung: Neigung'}else{mode='touch';$('hint').textContent='Keine Neigung – Paddle mit dem Finger ziehen'}},900);
+ setTimeout(()=>{if(gotTilt){mode='tilt';toast('Steuerung: Neigung')}else{mode='touch';toast('Keine Neigung – Paddle mit dem Finger ziehen')}},900);
 }
 function toX(e){const r=cv.getBoundingClientRect();return(e.clientX-r.left)/r.width*W}
 stage.addEventListener('pointerdown',e=>{if(mode==='touch')target=toX(e)});
@@ -105,7 +107,7 @@ stage.addEventListener('pointermove',e=>{if(mode==='touch'&&(e.buttons||e.pointe
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.l=1;if(e.key==='ArrowRight')keys.r=1;if((e.key===' '||e.key==='Enter')&&!ov.hidden){e.preventDefault();start()}});
 addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=0;if(e.key==='ArrowRight')keys.r=0});
-$('cal').addEventListener('click',()=>{recal();$('hint').textContent=gotTilt?'Kalibriert – aktuelle Haltung ist „gerade“':'Keine Neigung – Paddle mit dem Finger ziehen'});
+$('cal').addEventListener('click',()=>{recal();toast(gotTilt?'Kalibriert – aktuelle Haltung ist „gerade“':'Keine Neigung – Paddle mit dem Finger ziehen')});
 
 function movePad(dt){
  let v=0;
@@ -117,7 +119,7 @@ function movePad(dt){
 /* Ablauf */
 function startCount(att){state='count';cd=0;lastDots=3;attach=att;if(att){ball.x=pad.x;ball.y=PY-R;ball.vx=ball.vy=0}}
 function launch(){const a=Math.random()*.6-.3;ball.sp=baseSpeed();ball.vx=ball.sp*Math.sin(a);ball.vy=-ball.sp*Math.cos(a)}
-function start(){audioInit();enableTilt();recal();score=0;lives=3;level=1;build();hud();pad.x=W/2;trail=[];parts=[];ov.hidden=true;startCount(true)}
+function start(){audioInit();enableTilt();recal();score=0;lives=3;level=1;build();pad.x=W/2;trail=[];parts=[];ov.hidden=true;startCount(true)}
 ov.addEventListener('click',start);
 
 function step(dt){
@@ -155,11 +157,11 @@ function hit(b){
  if(b.hp>0){score+=5;beep(520,.04)}
  else{bricks.splice(bricks.indexOf(b),1);score+=10*level;burst(b);beep(660+Math.random()*200,.06);
   ball.sp=Math.min(ball.sp*1.012,baseSpeed()*1.45);const k=ball.sp/Math.hypot(ball.vx,ball.vy);ball.vx*=k;ball.vy*=k}
- hud();
- if(!bricks.length){level++;build();hud();trail=[];startCount(true)}
+ 
+ if(!bricks.length){level++;build();trail=[];startCount(true)}
 }
 function burst(b){for(let i=0;i<10;i++)parts.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:(Math.random()-.5)*260,vy:(Math.random()-.8)*180,t:.6,c:b.col})}
-function loseLife(){lives--;hud();beep(160,.25);trail=[];if(lives<=0)gameOver();else startCount(true)}
+function loseLife(){lives--;beep(160,.25);trail=[];if(lives<=0)gameOver();else startCount(true)}
 function gameOver(){state='over';if(score>best){best=score;try{localStorage.setItem('kbq-best',best)}catch(e){}}
  $('ovT').textContent='Game over';$('ovP').textContent=score+' Punkte · Rekord '+best;$('ovP2').hidden=true;$('ovB').textContent='Nochmal';ov.hidden=false}
 
@@ -177,7 +179,11 @@ const stars=Array.from({length:60},()=>[Math.random()*W,Math.random()*H*.8,Math.
 function draw(){
  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1a1f5c');g.addColorStop(.6,'#0e1238');g.addColorStop(1,'#2a1440');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
  ctx.fillStyle='#fff';for(const s of stars){ctx.globalAlpha=.2+s[2]*.3;ctx.fillRect(s[0],s[1],s[2],s[2])}ctx.globalAlpha=1;
- const hg=ctx.createRadialGradient(W/2,H+120,10,W/2,H+120,380);hg.addColorStop(0,'#ff5d7366');hg.addColorStop(1,'#ff5d7300');ctx.fillStyle=hg;ctx.fillRect(0,H-200,W,200);
+ const hg=ctx.createRadialGradient(W/2,H+120,10,W/2,H+120,380);hg.addColorStop(0,'#ff5d7366');hg.addColorStop(1,'#ff5d7300');ctx.fillStyle=hg;ctx.fillRect(0,0,W,H);
+ ctx.textAlign='left';ctx.font='600 14px Rubik, sans-serif';ctx.fillStyle='#9aa0d6';ctx.fillText('Pkt',16,20);ctx.fillText('Lvl',110,20);
+ ctx.fillStyle='#f3f1ff';ctx.fillText(score,44,20);ctx.fillText(level,136,20);
+ ctx.fillStyle='#5ef2c2';for(let i=0;i<lives;i++){ctx.beginPath();ctx.arc(176+i*13,15,4,0,7);ctx.fill()}
+ if(msgT>0){ctx.globalAlpha=Math.min(1,msgT);ctx.textAlign='center';ctx.fillStyle='#f3f1ff';ctx.fillText(msg,W/2,20);ctx.globalAlpha=1}
  for(const b of bricks){
   ctx.fillStyle='#00000066';rr(b.x,b.y+3,b.w,b.h,4);ctx.fill();
   ctx.fillStyle=b.col;rr(b.x,b.y,b.w,b.h,4);ctx.fill();
@@ -195,7 +201,8 @@ function draw(){
  }
 }
 let last=performance.now();
-function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(!paused())step(dt);draw();requestAnimationFrame(loop)}
-build();hud();requestAnimationFrame(loop);
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(msgT>0)msgT-=dt;if(!paused())step(dt);draw();requestAnimationFrame(loop)}
+build();const ro=new ResizeObserver(fit);ro.observe(stage);fit();requestAnimationFrame(loop);
+if(navigator.standalone||matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches)$('ovP2').textContent='Der Ball startet von selbst, sobald die drei Punkte verschwunden sind.';
 }</script>
 </body></html>
