@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kipp-Breakout quer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Arcade bei Nacht, verspielt, knackig
+   IDEA: ein quer gehaltener Handheld, gelenkt wie ein Lenkrad
+   PICTURE: das breite Spielfeld selbst – Ziegel in Sonnenuntergangsfarben vor Nachthimmel
+   COLOUR and TYPE: Nachtblau, Sonnenuntergangs-Rampe, Mint-Akzent; Bungee + Rubik
+   LAYOUT: eine schmale Kopfzeile, Spielfeld füllt den Rest */
+:root{color-scheme:dark;--bg:#0b1030;--panel:#141a44;--ink:#f3f1ff;--dim:#9aa0d6;--acc:#5ef2c2}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column;height:100dvh}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.hud{display:flex;align-items:center;gap:14px;padding:4px 12px}
+.hud h1{font:400 15px/1 Bungee,sans-serif;margin:0;white-space:nowrap}
+.hud h1 span{color:var(--acc)}
+.st{display:flex;gap:14px;align-items:center;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.st small{color:var(--dim);font-weight:400;font-size:13px;margin-inline-end:4px}
+.lives{display:flex;gap:4px;align-items:center;min-width:35px}.lives i{width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.hint{flex:1;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal{font:600 13px Rubik,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2b3375;border-radius:10px;min-height:32px;padding:0 10px;white-space:nowrap}
+.cal:focus-visible{outline:2px solid var(--acc)}
+</style>
+<header class="hud"><h1>Kipp<span>-</span>Breakout</h1><div class="st"><div><small>Pkt</small><b id="score">0</b></div><div><small>Lvl</small><b id="lvl">1</b></div><div class="lives" id="lives"></div></div><span class="hint" id="hint">Steuerung: Neigung · am Rechner Pfeiltasten</span><button class="cal" id="cal">Kalibrieren</button></header>
+<style>
+.stage{flex:1;min-height:0;position:relative;display:grid;place-items:center;padding:0 8px 6px;touch-action:none}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 2px #232a66,0 12px 30px #0008}
+.ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:12px;cursor:pointer}
+.ov[hidden]{display:none}
+.card{background:#0b1030e8;border:2px solid #2b3375;border-radius:18px;padding:16px 20px;max-width:440px}
+.card h2{font:400 26px/1.05 Bungee,sans-serif;margin:0 0 10px;text-wrap:balance}
+.card p{margin:0 0 6px;color:var(--dim);font-size:15px}
+.go{display:inline-block;margin-top:8px;font:400 15px Bungee,sans-serif;color:#0b1030;background:var(--acc);border-radius:12px;padding:11px 18px}
+.rot{position:fixed;inset:0;z-index:5;display:grid;place-items:center;text-align:center;padding:32px;background:var(--bg)}
+.rot[hidden]{display:none}
+.rot h2{font:400 28px/1.1 Bungee,sans-serif;margin:16px 0 8px}
+.rot p{color:var(--dim);margin:0}
+.phone{width:54px;height:96px;border:4px solid var(--acc);border-radius:12px;margin:0 auto;animation:turn 2.4s ease-in-out infinite}
+@keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+</style>
+<main class="stage" id="stage"><canvas id="cv"></canvas>
+<div class="ov" id="ov" role="button" tabindex="0"><div class="card"><h2 id="ovT">Quer halten &amp; kippen</h2><p id="ovP">Neige das iPhone nach links oder rechts – je stärker, desto schneller fährt das Paddle. Wie ein Lenkrad drehen geht auch.</p><p id="ovP2">Der Ball startet von selbst, sobald die drei Punkte verschwunden sind.</p><div class="go" id="ovB">Tippen zum Starten</div></div></div>
+</main>
+<div class="rot" id="rot" hidden><div><div class="phone"></div><h2>Bitte quer halten</h2><p>Diese Version ist fürs Querformat gebaut.</p></div></div>
+<script>{
+const W=640,H=360,$=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),ov=$('ov');
+const COLORS=['#ff5d73','#ff8a4d','#ffc94d','#7be37f','#4dc3ff'];
+const PW=84,PH=11,PY=332,R=6,STEP=.6,MAXV=720;
+let state='title',score=0,lives=3,level=1,best=0,cd=0,attach=true,hidden=false,portrait=false,lastDots=3;
+try{best=+localStorage.getItem('kbq-best')||0}catch(e){}
+const pad={x:W/2};
+const ball={x:W/2,y:PY-R,vx:0,vy:0,sp:0};
+let bricks=[],parts=[],trail=[];
+
+function fit(){const r=stage.getBoundingClientRect();const s=Math.max(.1,Math.min((r.width-16)/W,(r.height-6)/H));const d=window.devicePixelRatio||1;
+ cv.style.width=W*s+'px';cv.style.height=H*s+'px';cv.width=Math.round(W*s*d);cv.height=Math.round(H*s*d);ctx.setTransform(s*d,0,0,s*d,0,0)}
+const ro=new ResizeObserver(fit);ro.observe(stage);
+
+const COLS=12,ROWS=5;
+const LAYOUTS=[
+ (r,c)=>r<4?1:0,
+ (r,c)=>r<2?2:1,
+ (r,c)=>Math.abs(c-5.5)<=6-r*1.1?(r<2?2:1):0,
+ (r,c)=>(r+c)%2?2:1
+];
+function build(){bricks=[];const f=LAYOUTS[(level-1)%LAYOUTS.length],bw=(W-32-(COLS-1)*5)/COLS,bh=14;
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const hp=f(r,c);if(hp)bricks.push({x:16+c*(bw+5),y:30+r*(bh+6),w:bw,h:bh,hp,col:COLORS[r]})}}
+function baseSpeed(){return 240+level*18}
+function hud(){$('score').textContent=score;$('lvl').textContent=level;$('lives').innerHTML='<i></i>'.repeat(Math.max(0,lives))}
+
+/* Ton */
+let ac=null;
+function audioInit(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function beep(f,d){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
+
+/* Neigung: Schwerkraft aus beta/gamma, projiziert auf die waagerechte Bildschirmachse.
+   Funktioniert in beiden Querlagen, flach gehalten wie aufrecht (Lenkrad). */
+function screenAngle(){let a=typeof window.orientation==='number'?window.orientation:(screen.orientation?screen.orientation.angle:0);return((a%360)+360)%360}
+function screenTilt(e){const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,dx=Math.cos(b)*Math.sin(g),dy=-Math.sin(b),a=screenAngle();
+ const s=a===90?-dy:a===270?dy:a===180?-dx:dx;return Math.asin(Math.max(-1,Math.min(1,s)))*180/Math.PI}
+let mode='tilt',neutral=null,tilt=0,gotTilt=false,listening=false,samples=[],target=null;
+const keys={l:0,r:0};
+function onOri(e){if(e.beta==null||e.gamma==null)return;gotTilt=true;const t=screenTilt(e);
+ if(neutral===null){samples.push(t);if(samples.length>=5)neutral=samples.reduce((a,b)=>a+b,0)/samples.length;return}
+ tilt=t-neutral}
+function recal(){neutral=null;samples=[];tilt=0}
+async function enableTilt(){
+ if(!gotTilt){
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw 0}
+   if(!listening){addEventListener('deviceorientation',onOri);listening=true}}catch(e){}
+ }
+ setTimeout(()=>{if(gotTilt){mode='tilt';$('hint').textContent='Steuerung: Neigung'}else{mode='touch';$('hint').textContent='Keine Neigung – Paddle mit dem Finger ziehen'}},900);
+}
+function toX(e){const r=cv.getBoundingClientRect();return(e.clientX-r.left)/r.width*W}
+stage.addEventListener('pointerdown',e=>{if(mode==='touch')target=toX(e)});
+stage.addEventListener('pointermove',e=>{if(mode==='touch'&&(e.buttons||e.pointerType==='touch'))target=toX(e)});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.l=1;if(e.key==='ArrowRight')keys.r=1;if((e.key===' '||e.key==='Enter')&&!ov.hidden){e.preventDefault();start()}});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=0;if(e.key==='ArrowRight')keys.r=0});
+$('cal').addEventListener('click',()=>{recal();$('hint').textContent=gotTilt?'Kalibriert – aktuelle Haltung ist „gerade“':'Keine Neigung – Paddle mit dem Finger ziehen'});
+
+function movePad(dt){
+ let v=0;
+ if(keys.l||keys.r)v=(keys.r-keys.l)*MAXV*.8;
+ else if(mode==='tilt'&&neutral!==null){const t=Math.max(-28,Math.min(28,tilt)),a=Math.abs(t);v=a<2?0:Math.sign(t)*MAXV*Math.pow((a-2)/26,1.35)}
+ else if(mode==='touch'&&target!=null){v=Math.max(-MAXV*1.6,Math.min(MAXV*1.6,(target-pad.x)*14))}
+ pad.x=Math.max(PW/2+6,Math.min(W-PW/2-6,pad.x+v*dt))}
+
+/* Ablauf */
+function startCount(att){state='count';cd=0;lastDots=3;attach=att;if(att){ball.x=pad.x;ball.y=PY-R;ball.vx=ball.vy=0}}
+function launch(){const a=Math.random()*.6-.3;ball.sp=baseSpeed();ball.vx=ball.sp*Math.sin(a);ball.vy=-ball.sp*Math.cos(a)}
+function start(){audioInit();enableTilt();recal();score=0;lives=3;level=1;build();hud();pad.x=W/2;trail=[];parts=[];ov.hidden=true;startCount(true)}
+ov.addEventListener('click',start);
+
+function step(dt){
+ movePad(dt);
+ if(state==='count'){
+  cd+=dt;if(attach){ball.x=pad.x;ball.y=PY-R}
+  const dots=Math.max(0,Math.ceil((3*STEP-cd)/STEP));if(dots<lastDots){lastDots=dots;beep(dots?520:880,.08)}
+  if(cd>=3*STEP){if(attach)launch();state='play'}
+ }else if(state==='play'){
+  const n=Math.max(1,Math.ceil(ball.sp*dt/5)),h=dt/n;
+  for(let i=0;i<n&&state==='play';i++)sub(h);
+  trail.push({x:ball.x,y:ball.y});if(trail.length>8)trail.shift();
+ }
+ parts=parts.filter(p=>(p.t-=dt)>0);for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt}
+}
+function sub(h){
+ ball.x+=ball.vx*h;ball.y+=ball.vy*h;
+ if(ball.x<R){ball.x=R;ball.vx=Math.abs(ball.vx);beep(300,.03)}
+ if(ball.x>W-R){ball.x=W-R;ball.vx=-Math.abs(ball.vx);beep(300,.03)}
+ if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy);beep(300,.03)}
+ if(ball.vy>0&&ball.y+R>=PY&&ball.y-R<=PY+PH&&Math.abs(ball.x-pad.x)<=PW/2+R){
+  const rel=Math.max(-1,Math.min(1,(ball.x-pad.x)/(PW/2))),a=rel*1.05;
+  ball.vx=ball.sp*Math.sin(a);ball.vy=-ball.sp*Math.cos(a);ball.y=PY-R;beep(440,.05)}
+ for(const b of bricks){
+  const cx=Math.max(b.x,Math.min(ball.x,b.x+b.w)),cy=Math.max(b.y,Math.min(ball.y,b.y+b.h)),dx=ball.x-cx,dy=ball.y-cy;
+  if(dx*dx+dy*dy>R*R)continue;
+  const ox=Math.min(ball.x+R-b.x,b.x+b.w-(ball.x-R)),oy=Math.min(ball.y+R-b.y,b.y+b.h-(ball.y-R));
+  if(ox<oy)ball.vx=ball.x<b.x+b.w/2?-Math.abs(ball.vx):Math.abs(ball.vx);
+  else ball.vy=ball.y<b.y+b.h/2?-Math.abs(ball.vy):Math.abs(ball.vy);
+  hit(b);break}
+ if(state==='play'&&ball.y-R>H)loseLife();
+}
+function hit(b){
+ b.hp--;
+ if(b.hp>0){score+=5;beep(520,.04)}
+ else{bricks.splice(bricks.indexOf(b),1);score+=10*level;burst(b);beep(660+Math.random()*200,.06);
+  ball.sp=Math.min(ball.sp*1.012,baseSpeed()*1.45);const k=ball.sp/Math.hypot(ball.vx,ball.vy);ball.vx*=k;ball.vy*=k}
+ hud();
+ if(!bricks.length){level++;build();hud();trail=[];startCount(true)}
+}
+function burst(b){for(let i=0;i<10;i++)parts.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:(Math.random()-.5)*260,vy:(Math.random()-.8)*180,t:.6,c:b.col})}
+function loseLife(){lives--;hud();beep(160,.25);trail=[];if(lives<=0)gameOver();else startCount(true)}
+function gameOver(){state='over';if(score>best){best=score;try{localStorage.setItem('kbq-best',best)}catch(e){}}
+ $('ovT').textContent='Game over';$('ovP').textContent=score+' Punkte · Rekord '+best;$('ovP2').hidden=true;$('ovB').textContent='Nochmal';ov.hidden=false}
+
+/* Pause bei Hintergrund oder Hochformat; danach Countdown, Ball fliegt weiter */
+function paused(){return hidden||portrait}
+function setPause(fn){const was=paused();fn();if(was&&!paused()&&state==='play')startCount(false)}
+document.addEventListener('visibilitychange',()=>setPause(()=>{hidden=document.hidden}));
+const isTouch=matchMedia('(pointer:coarse)').matches;
+function checkOri(){setPause(()=>{portrait=isTouch&&innerHeight>innerWidth});$('rot').hidden=!portrait;recal()}
+addEventListener('resize',checkOri);addEventListener('orientationchange',checkOri);checkOri();
+
+/* Zeichnen */
+function rr(x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)}
+const stars=Array.from({length:60},()=>[Math.random()*W,Math.random()*H*.8,Math.random()*1.3+.4]);
+function draw(){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1a1f5c');g.addColorStop(.6,'#0e1238');g.addColorStop(1,'#2a1440');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#fff';for(const s of stars){ctx.globalAlpha=.2+s[2]*.3;ctx.fillRect(s[0],s[1],s[2],s[2])}ctx.globalAlpha=1;
+ const hg=ctx.createRadialGradient(W/2,H+120,10,W/2,H+120,380);hg.addColorStop(0,'#ff5d7366');hg.addColorStop(1,'#ff5d7300');ctx.fillStyle=hg;ctx.fillRect(0,H-200,W,200);
+ for(const b of bricks){
+  ctx.fillStyle='#00000066';rr(b.x,b.y+3,b.w,b.h,4);ctx.fill();
+  ctx.fillStyle=b.col;rr(b.x,b.y,b.w,b.h,4);ctx.fill();
+  ctx.fillStyle='#ffffff55';rr(b.x+3,b.y+2,b.w-6,3,2);ctx.fill();
+  if(b.hp>1){ctx.strokeStyle='#ffffffd0';ctx.lineWidth=2;rr(b.x+1.5,b.y+1.5,b.w-3,b.h-3,3);ctx.stroke()}}
+ for(const p of parts){ctx.globalAlpha=Math.min(1,p.t*2);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)}ctx.globalAlpha=1;
+ ctx.fillStyle='#00000077';rr(pad.x-PW/2,PY+4,PW,PH,6);ctx.fill();
+ const pg=ctx.createLinearGradient(0,PY,0,PY+PH);pg.addColorStop(0,'#b4ffe9');pg.addColorStop(1,'#2fbf95');ctx.fillStyle=pg;rr(pad.x-PW/2,PY,PW,PH,6);ctx.fill();
+ trail.forEach((p,i)=>{ctx.globalAlpha=i/trail.length*.35;ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(p.x,p.y,R*i/trail.length,0,7);ctx.fill()});ctx.globalAlpha=1;
+ ctx.fillStyle='#fff';ctx.shadowColor='#ffe9a8';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(ball.x,ball.y,R,0,7);ctx.fill();ctx.shadowBlur=0;
+ if(state==='count'){
+  if(attach){ctx.fillStyle='#f3f1ffcc';ctx.font='22px Bungee, sans-serif';ctx.textAlign='center';ctx.fillText('Level '+level,W/2,H*.53)}
+  for(let i=0;i<3;i++){const k=Math.max(0,Math.min(1,((3-i)*STEP-cd)/.15));if(!k)continue;
+   const x=W/2+(i-1)*28,y=H*.65;ctx.fillStyle='#5ef2c2';ctx.shadowColor='#5ef2c2';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(x,y,7*k,0,7);ctx.fill();ctx.shadowBlur=0}
+ }
+}
+let last=performance.now();
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(!paused())step(dt);draw();requestAnimationFrame(loop)}
+build();hud();requestAnimationFrame(loop);
+}</script>
+</body></html>
