@@ -26,8 +26,8 @@ canvas{position:fixed;inset:0;display:block;touch-action:none}
 <script>{
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const FONT='Bungee, system-ui, sans-serif';
-const LEVELS=[{C:3,R:3,half:0},{C:4,R:4,half:0},{C:5,R:5,half:0},{C:5,R:5,half:.4}];
-let level=1;try{level=Math.min(4,Math.max(1,+localStorage.getItem('kl-level')||1))}catch(e){}
+const LEVELS=[{C:3,R:3,half:0},{C:4,R:4,half:0},{C:5,R:5,half:0},{C:5,R:5,half:.4},{C:5,R:5,half:.4,fall:true}];
+let level=1;try{level=Math.min(5,Math.max(1,+localStorage.getItem('kl-level')||1))}catch(e){}
 let W=0,H=0,safeT=0,safeB=0,L={C:3,R:3,cs:0,x0:0,y0:0,bottom:0,mini:0,topY:0};
 let pieces=[],ids=0,cur=null,hue=Math.random()*360,rows=0,started=false,time=0,lastFx=-1,pending=null;
 let parts=[],rings=[],beams=[],labels=[],timers=[],flash=0,flashHue=0,shake=0;
@@ -90,12 +90,12 @@ function spawn(){
  const h=cfg().half&&Math.random()<cfg().half?1:2;
  cur={hue,h,x:W/2,y:-L.cs,vy:0,ty:L.topY,phase:'spawn'};
  let ok=false;for(let c=0;c<L.C;c++)if(fits(c,h))ok=true;
- if(!ok)later(boardFull,.5);
+ if(!ok){cur.phase='gone';later(boardFull,.5)}
 }
 function tap(e){
  audioInit();
  if(e.clientX>W-64&&e.clientY<safeT+70){toggleMute();if(!muted)SND.spawn();return}
- if(e.clientX<150&&e.clientY<safeT+70){setLevel(level%LEVELS.length+1);return}
+ if(e.clientX<160&&e.clientY<safeT+70){setLevel(level%LEVELS.length+1);return}
  const c=Math.floor((e.clientX-L.x0)/L.cs),rt=Math.floor((e.clientY-L.y0)/L.cs);
  if(c<0||c>=L.C||rt<0||rt>=L.R)return;
  if(!cur||(cur.phase!=='wait'&&cur.phase!=='spawn')){pending=c;return} /* zu früh getippt: vormerken */
@@ -121,6 +121,11 @@ function update(dt){
  if(cur&&pending!=null&&(cur.phase==='spawn'||cur.phase==='wait')){const c=pending;pending=null;drop(c)}
  if(cur){
   if(cur.phase==='spawn'){physics(cur,dt);if(cur.y===cur.ty&&!cur.vy)cur.phase='wait'}
+  else if(cur.phase==='wait'&&cfg().fall){ /* Stufe 5: Klotz sinkt von selbst, wird mit jeder Reihe etwas schneller */
+   const dur=Math.max(1.6,4.5*Math.pow(.96,rows));cur.y+=(L.y0-L.topY)/dur*dt;
+   if(cur.y+L.cs*.45>=L.y0-L.cs*.1){const c0=Math.max(0,Math.min(L.C-1,Math.floor((cur.x-L.x0)/L.cs)));
+    let best=-1;for(let d=0;d<L.C&&best<0;d++)for(const c of[c0-d,c0+d])if(best<0&&c>=0&&c<L.C&&fits(c,cur.h))best=c;
+    if(best>=0)drop(best);else{cur.phase='gone';boardFull()}}}
   else if(cur.phase==='slide'){cur.t=Math.min(1,cur.t+dt/.14);const k=1-Math.pow(1-cur.t,3);cur.x=cur.sx+(cellX(cur.tc)-cur.sx)*k;cur.y=cur.sy-18*Math.sin(k*Math.PI);
    if(cur.t>=1){cur.phase='drop';cur.vy=200;cur.ty=pieceTY({bottom:cur.tb,h:cur.h})}}
   else if(cur.phase==='drop'){
@@ -168,6 +173,7 @@ function checkRows(){
 function boardFull(){
  const tiles=[];for(const p of pieces)for(let i=0;i<p.h;i++)tiles.push({x:p.x,y:L.bottom-(p.bottom+i)*L.mini-L.mini/2,hue:p.hue,half:true});
  cur=null;pieces=[];
+ if(!tiles.length){later(spawn,.2);return}
  fire(tiles,L.y0+L.R*L.cs/2,'Nochmal!');
  later(spawn,.9);
 }
@@ -222,7 +228,7 @@ function draw(){
  /* wartender Klotz */
  if(cur){
   if(cur.phase==='wait'){const glow=ctx.createRadialGradient(cur.x,cur.y,10,cur.x,cur.y,L.cs*.9);glow.addColorStop(0,col(cur.hue,60,.35));glow.addColorStop(1,col(cur.hue,60,0));ctx.fillStyle=glow;ctx.fillRect(cur.x-L.cs,cur.y-L.cs,L.cs*2,L.cs*2)}
-  const bob=cur.phase==='wait'?Math.sin(time*3)*5:0;drawPiece({x:cur.x,y:cur.y+bob,hue:cur.hue,h:cur.h})}
+  const bob=cur.phase==='wait'&&!cfg().fall?Math.sin(time*3)*5:0;drawPiece({x:cur.x,y:cur.y+bob,hue:cur.hue,h:cur.h})}
  for(const b of beams){const k=b.t/b.dur,x=-W*.2+k*W*1.4,gr=ctx.createLinearGradient(0,b.y-b.h/2,0,b.y+b.h/2);
   for(let i=0;i<=6;i++)gr.addColorStop(i/6,`hsla(${i*55+time*300},100%,65%,${.85*(1-k*.6)})`);
   ctx.fillStyle=gr;ctx.fillRect(0,b.y-b.h/2*(1-k*.5),Math.max(0,x),b.h*(1-k*.5));ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,b.y,b.h*.35,0,7);ctx.fill()}
@@ -233,7 +239,7 @@ function draw(){
  ctx.textAlign='center';ctx.textBaseline='middle';
  for(const l of labels){const k=l.t/1.4,s=1+Math.min(1,l.t*6)*.4;ctx.save();ctx.globalAlpha=1-k*k;ctx.translate(l.x,l.y-k*60);ctx.scale(s,s);ctx.font=`${Math.round(Math.max(26,W*.09))}px ${FONT}`;ctx.lineWidth=6;ctx.strokeStyle='#160f3d';ctx.strokeText(l.text,0,0);ctx.fillStyle='#fff';ctx.fillText(l.text,0,0);ctx.restore()}
  /* Stufen-Knopf */
- {const x=16,y=safeT+20,w=118,h=40;ctx.fillStyle='#ffffff14';rr(x,y,w,h,20);ctx.fill();ctx.strokeStyle='#ffffff30';ctx.lineWidth=1.5;rr(x+.5,y+.5,w-1,h-1,20);ctx.stroke();
+ {const x=16,y=safeT+20,w=134,h=40;ctx.fillStyle='#ffffff14';rr(x,y,w,h,20);ctx.fill();ctx.strokeStyle='#ffffff30';ctx.lineWidth=1.5;rr(x+.5,y+.5,w-1,h-1,20);ctx.stroke();
   ctx.textAlign='left';ctx.font=`12px ${FONT}`;ctx.fillStyle='#b9b0ff';ctx.fillText('Stufe',x+14,y+h/2+1);
   for(let i=0;i<LEVELS.length;i++){ctx.fillStyle=i<level?'#5ef2c2':'#ffffff30';ctx.beginPath();ctx.arc(x+66+i*14,y+h/2,5,0,7);ctx.fill()}
   ctx.textAlign='center'}
