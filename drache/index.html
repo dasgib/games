@@ -259,5 +259,6 @@ let last=performance.now();
 function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(!paused)update(dt);draw();requestAnimationFrame(loop)}
 fit();requestAnimationFrame(loop);
 }</script>
+<script src="../wakelock.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{})</script>
 </body></html>

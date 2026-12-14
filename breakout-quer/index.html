@@ -209,5 +209,6 @@ function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(msgT>0)msgT-=dt
 build();const ro=new ResizeObserver(fit);ro.observe(stage);fit();requestAnimationFrame(loop);
 if(navigator.standalone||matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches)$('ovP2').textContent='Der Ball startet von selbst, sobald die drei Punkte verschwunden sind.';
 }</script>
+<script src="../wakelock.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{})</script>
 </body></html>

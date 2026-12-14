@@ -157,5 +157,6 @@ function frame(t){const dt=Math.max(0,Math.min(.033,(t-last)/1000));last=t;updat
 document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden&&eng)eng.g.gain.value=0});
 fit();requestAnimationFrame(frame);
 }</script>
+<script src="../wakelock.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{})</script>
 </body></html>
