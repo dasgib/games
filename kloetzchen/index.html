@@ -56,9 +56,13 @@ function later(fn,s){timers.push({t:s,fn})}
 function spawn(){hue=(hue+137.5)%360;cur={hue,x:W/2,y:-L.cs,vy:0,ty:L.topY,phase:'spawn',sc:1}}
 function tap(e){
  audioInit();
- if(!cur||(cur.phase!=='wait'&&cur.phase!=='spawn'))return;
  const c=Math.floor((e.clientX-L.x0)/L.cs),rt=Math.floor((e.clientY-L.y0)/L.cs);
  if(c<0||c>2||rt<0||rt>2)return;
+ if(!cur||(cur.phase!=='wait'&&cur.phase!=='spawn')){pending=c;return} /* zu früh getippt: vormerken */
+ drop(c);
+}
+let pending=null;
+function drop(c){
  let r=2;while(r>=0&&grid[r][c])r--; /* fällt in die unterste freie Zelle der Spalte */
  if(r<0){grid[0][c].wig=.35;tone(180,.08,'square',.04);return}
  started=true;cur.phase='slide';cur.tr=r;cur.tc=c;cur.sx=cur.x;cur.sy=cur.y;cur.t=0;tone(700,.08,'sine',.05,0,1100);
@@ -76,6 +80,7 @@ function update(dt){
  time+=dt;
  for(const t of timers)t.t-=dt;
  const due=timers.filter(t=>t.t<=0);timers=timers.filter(t=>t.t>0);due.forEach(t=>t.fn());
+ if(cur&&pending!=null&&(cur.phase==='spawn'||cur.phase==='wait')){const c=pending;pending=null;drop(c)}
  if(cur){
   if(cur.phase==='spawn'){physics(cur,dt);if(cur.y===cur.ty&&!cur.vy)cur.phase='wait'}
   else if(cur.phase==='slide'){cur.t=Math.min(1,cur.t+dt/.14);const k=1-Math.pow(1-cur.t,3);cur.x=cur.sx+(cellX(cur.tc)-cur.sx)*k;cur.y=cur.sy-18*Math.sin(k*Math.PI);
