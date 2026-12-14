@@ -49,7 +49,7 @@ function fit(){
  /* unten bewusst ein Streifen frei: iOS meldet als Home-Bildschirm-App die Höhe nicht zuverlässig */
  const BOTTOM=safeB+72,{C,R}=cfg(),top=safeT+80,cs=Math.min(W*.92/C,(H-BOTTOM-top)/(R+1.5));
  L={C,R,cs,mini:cs/2,x0:(W-cs*C)/2,y0:0,bottom:0,topY:0};
- L.y0=H-BOTTOM-cs*R;L.bottom=L.y0+cs*R;L.topY=top+(L.y0-top)/2;
+ L.y0=H-BOTTOM-cs*R;L.bottom=L.y0+cs*R;L.topY=cfg().fall?top+cs*.6:top+(L.y0-top)/2; /* Stufe 5: direkt unter der Kopfzeile starten */
  for(const p of pieces){p.x=cellX(p.c);p.ty=pieceTY(p);if(!p.vy)p.y=p.ty}
  if(cur&&(cur.phase==='wait'||cur.phase==='spawn')){cur.x=W/2;cur.ty=L.topY;if(cur.phase==='wait')cur.y=cur.ty}
 }
