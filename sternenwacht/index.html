@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sternenwacht">
+<meta name="theme-color" content="#070a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Sternenwacht</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Arcade-Abend, freundlich-frech
+   IDEA: eine Spielhallen-Röhre, hinter der eine Galaxie leuchtet
+   PICTURE: das breite Spielfeld – Sternennebel, Pixel-Wesen in Reihen, das Schiff unten
+   COLOUR and TYPE: Tiefblau-Schwarz, Neon-Magenta, -Gelb, -Mint; Bungee
+   LAYOUT: Vollbild quer, linke/rechte Hälfte sind die Steuertasten */
+:root{--sal:env(safe-area-inset-left);--sar:env(safe-area-inset-right);--sat:env(safe-area-inset-top)}
+html,body{margin:0;height:100%;background:#070a1f;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;display:block;touch-action:none}
+.rot{position:fixed;inset:0;z-index:5;display:grid;place-items:center;text-align:center;padding:32px;background:#070a1f;color:#fff;font:16px system-ui,sans-serif}
+.rot[hidden]{display:none}
+.rot h2{font:400 26px/1.1 Bungee,sans-serif;margin:16px 0 0}
+.phone{width:54px;height:96px;border:4px solid #5ef2c2;border-radius:12px;margin:0 auto;animation:turn 2.4s ease-in-out infinite}
+@keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="cv" aria-label="Sternenwacht-Spielfeld"></canvas>
+<div class="rot" id="rot" hidden><div><div class="phone"></div><h2>Bitte quer halten</h2></div></div>
+<script>{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),FONT='Bungee, system-ui, sans-serif';
+const H=360,SHIPY=318,SHIPV=250,FIRE=.75,COLS=9,ROWS=5,CW=40,CH=30;
+let W=640,scale=1,safeL=0,safeR=0,safeT=0,paused=false,time=0;
+let state='title',stT=0,score=0,best=0,lives=3,wave=1;
+try{best=+localStorage.getItem('sw-best')||0}catch(e){}
+const ship={x:320,cool:.3,inv:0};
+let aliens=[],shots=[],bombs=[],parts=[],labels=[],ufo=null,ufoT=15,fleet={x:0,y:0,dir:1,step:0},bombT=1.5,stars=[];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+function fit(){
+ const cs=getComputedStyle(document.documentElement);safeL=parseFloat(cs.getPropertyValue('--sal'))||0;safeR=parseFloat(cs.getPropertyValue('--sar'))||0;safeT=parseFloat(cs.getPropertyValue('--sat'))||0;
+ const w=innerWidth,h=innerHeight,d=window.devicePixelRatio||1;
+ document.getElementById('rot').hidden=!(matchMedia('(pointer:coarse)').matches&&h>w);paused=h>w;
+ scale=h/H;W=w/scale;safeL/=scale;safeR/=scale;safeT/=scale;
+ cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px';ctx.setTransform(d*scale,0,0,d*scale,0,0);
+ if(!stars.length)for(let i=0;i<90;i++)stars.push({x:Math.random(),y:Math.random(),r:rnd(.5,1.6),t:rnd(0,6)});
+ ship.x=Math.max(30,Math.min(W-30,ship.x));
+}
+addEventListener('resize',fit);
+
+/* Ton */
+let ac=null,master=null,noiseBuf=null,muted=false;
+try{muted=localStorage.getItem('sw-mute')==='1'}catch(e){}
+function audioInit(){
+ try{if('audioSession' in navigator)navigator.audioSession.type='playback'}catch(e){}
+ try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
+  const n=ac.sampleRate;noiseBuf=ac.createBuffer(1,n,n);const dd=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)dd[i]=Math.random()*2-1}
+  ac.resume();if(ac.state!=='running'){const b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0)}}catch(e){}}
+function tone(f,d,type,vol,when,slide){if(!ac)return;try{const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||'square';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.06,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(master);o.start(t);o.stop(t+d+.02)}catch(e){}}
+function noise(d,vol,when,f1,f2){if(!ac)return;try{const t=ac.currentTime+(when||0),s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;fl.type='lowpass';fl.frequency.setValueAtTime(f1,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl).connect(g).connect(master);s.start(t,Math.random()*.5);s.stop(t+d+.02)}catch(e){}}
+const SND={
+ shot:()=>tone(1400,.12,'square',.035,0,500),
+ pop:()=>{noise(.25,.35,0,3000,300);tone(300,.15,'square',.04,0,80)},
+ march:i=>tone([110,98,87,82][i%4],.09,'square',.07),
+ hit:()=>{noise(.8,.6,0,1500,60);tone(200,.7,'sawtooth',.08,0,40)},
+ ufo:()=>{tone(700,.25,'sine',.05,0,900);tone(900,.25,'sine',.05,.25,700)},
+ bonus:()=>[784,988,1175,1568].forEach((f,i)=>tone(f,.15,'triangle',.07,i*.06)),
+ wave:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,.18,'square',.045,i*.09)),
+ over:()=>[392,370,349,311].forEach((f,i)=>tone(f,.4,'sawtooth',.06,i*.35,f*.96))
+};
+function toggleMute(){muted=!muted;try{localStorage.setItem('sw-mute',muted?'1':'0')}catch(e){}if(master)master.gain.value=muted?0:.8}
+
+/* Steuerung: linke Bildschirmhälfte = links, rechte = rechts (gedrückt halten) */
+const held=new Map(),keys={l:0,r:0};
+function side(e){return e.clientX/scale<W/2?-1:1}
+cv.addEventListener('pointerdown',e=>{
+ audioInit();const x=e.clientX/scale,y=e.clientY/scale;
+ if(x>W-safeR-60&&y<safeT+50){toggleMute();return}
+ if(state==='title'||(state==='over'&&stT>1)){start();return}
+ held.set(e.pointerId,side(e));
+});
+cv.addEventListener('pointermove',e=>{if(held.has(e.pointerId))held.set(e.pointerId,side(e))});
+for(const ev of['pointerup','pointercancel','pointerleave'])cv.addEventListener(ev,e=>held.delete(e.pointerId));
+for(const ev of['touchend','click'])document.addEventListener(ev,audioInit,{passive:true}); /* iOS gibt Ton erst beim Loslassen frei */
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.l=1;if(e.key==='ArrowRight')keys.r=1;if(e.key===' '||e.key==='Enter'){audioInit();if(state==='title'||(state==='over'&&stT>1))start()}});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=0;if(e.key==='ArrowRight')keys.r=0});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('visibilitychange',()=>{held.clear();last=performance.now()});
+
+/* Eigene Pixel-Wesen (je zwei Bilder für die Lauf-Animation) */
+const SPR=[
+ [["...XXXX...","..XXXXXX..",".XX.XX.XX.",".XXXXXXXX.","..X.XX.X..",".X......X."],["...XXXX...","..XXXXXX..",".XX.XX.XX.",".XXXXXXXX.","..X.XX.X..","..X....X.."]],
+ [["..XXXXXX..",".XXXXXXXX.","XXX....XXX","XXX.XX.XXX",".XXXXXXXX.","X..X..X..X"],["..XXXXXX..",".XXXXXXXX.","XXX....XXX","XXX.XX.XXX",".XXXXXXXX.",".X..XX..X."]],
+ [[".XXXXXXXX.","XXXXXXXXXX","XX.XXXX.XX","XXXXXXXXXX","..X.XX.X..",".X..XX..X."],[".XXXXXXXX.","XXXXXXXXXX","XX.XXXX.XX","XXXXXXXXXX",".X..XX..X.","X...XX...X"]]
+];
+const ROWDEF=[{s:2,c:'#ff5fd2',p:40},{s:1,c:'#ffd23f',p:30},{s:1,c:'#ffd23f',p:30},{s:0,c:'#5ef2c2',p:20},{s:0,c:'#5ef2c2',p:20}];
+function sprite(m,x,y,px,col){ctx.fillStyle=col;for(let r=0;r<m.length;r++)for(let c=0;c<m[r].length;c++)if(m[r][c]==='X')ctx.fillRect(x+c*px,y+r*px,px+.3,px+.3)}
+
+function newWave(){
+ aliens=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)aliens.push({r,c,alive:true});
+ fleet={x:(W-COLS*CW)/2,y:52+Math.min(4,wave-1)*10,dir:1,step:0,acc:0};shots=[];bombs=[];bombT=2;
+ labels.push({text:'Welle '+wave,t:0});
+}
+function start(){score=0;lives=3;wave=1;ship.x=W/2;ship.inv=0;ship.cool=.4;parts=[];ufo=null;ufoT=15;state='play';stT=0;newWave();SND.wave()}
+function alienPos(a){return{x:fleet.x+a.c*CW+5,y:fleet.y+a.r*CH}}
+function burst(x,y,col,n,sp){for(let i=0;i<n;i++){const a=rnd(0,7),v=rnd(40,sp||220);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rnd(.3,.8),max:.8,col,s:rnd(1.5,3.5)})}}
+
+function update(dt){
+ time+=dt;stT+=dt;
+ for(const p of parts){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96}parts=parts.filter(p=>p.life>0);
+ for(const l of labels)l.t+=dt;labels=labels.filter(l=>l.t<1.8);
+ if(state!=='play')return;
+ /* Schiff */
+ let dir=keys.r-keys.l;for(const s of held.values())dir+=s;dir=Math.sign(dir);
+ ship.x=Math.max(safeL+24,Math.min(W-safeR-24,ship.x+dir*SHIPV*dt));
+ if(ship.inv>0)ship.inv-=dt;
+ ship.cool-=dt;if(ship.cool<=0&&ship.inv<=1){ship.cool=FIRE;shots.push({x:ship.x,y:SHIPY-14});SND.shot()} /* schießt von selbst */
+ for(const s of shots)s.y-=430*dt;shots=shots.filter(s=>s.y>-10);
+ /* Flotte: läuft schrittweise, wird schneller, je weniger übrig sind */
+ const alive=aliens.filter(a=>a.alive),n=alive.length;
+ if(!n){wave++;SND.wave();newWave();return}
+ const interval=Math.max(.05,(.05+.4*n/(ROWS*COLS))*Math.pow(.9,wave-1));
+ fleet.acc+=dt;
+ if(fleet.acc>=interval){fleet.acc=0;fleet.step++;SND.march(fleet.step);
+  let minX=1e9,maxX=-1e9;for(const a of alive){const p=alienPos(a);minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x+30)}
+  const dx=8*fleet.dir;
+  if(maxX+dx>W-safeR-8||minX+dx<safeL+8){fleet.y+=12;fleet.dir*=-1}else fleet.x+=dx;
+  for(const a of alive)if(alienPos(a).y+20>=SHIPY-12){gameOver();return}}
+ /* Treffer */
+ for(const s of shots)for(const a of alive){if(!a.alive)continue;const p=alienPos(a);
+  if(s.x>p.x-2&&s.x<p.x+32&&s.y>p.y-2&&s.y<p.y+22){a.alive=false;s.y=-99;const d=ROWDEF[a.r];score+=d.p;burst(p.x+15,p.y+10,d.c,18);SND.pop();break}}
+ /* Bomben: unterstes Wesen einer zufälligen Spalte wirft */
+ bombT-=dt;
+ if(bombT<=0){bombT=Math.max(.5,rnd(1.1,1.9)*Math.pow(.92,wave-1));const cols={};for(const a of alive)if(!cols[a.c]||a.r>cols[a.c].r)cols[a.c]=a;
+  const list=Object.values(cols),a=list[Math.floor(Math.random()*list.length)],p=alienPos(a);bombs.push({x:p.x+15,y:p.y+22,t:0})}
+ for(const b of bombs){b.y+=(130+wave*8)*dt;b.t+=dt;
+  if(ship.inv<=0&&Math.abs(b.x-ship.x)<16&&b.y>SHIPY-10&&b.y<SHIPY+12){b.y=999;lives--;burst(ship.x,SHIPY,'#5ef2c2',40,300);SND.hit();
+   if(lives<=0){gameOver();return}ship.inv=2.2}}
+ bombs=bombs.filter(b=>b.y<H+10);
+ /* Bonus-Schiff */
+ ufoT-=dt;if(!ufo&&ufoT<=0){const l=Math.random()<.5;ufo={x:l?-30:W+30,v:l?90:-90};ufoT=rnd(18,28);SND.ufo()}
+ if(ufo){ufo.x+=ufo.v*dt;if(Math.floor(time*4)%4===0&&Math.random()<.05)SND.ufo();
+  for(const s of shots)if(Math.abs(s.x-ufo.x)<20&&Math.abs(s.y-(safeT+42))<12){s.y=-99;score+=150;burst(ufo.x,safeT+42,'#ff5fd2',40,260);SND.bonus();labels.push({text:'+150',t:0,x:ufo.x,y:safeT+42});ufo=null;break}
+  if(ufo&&(ufo.x<-40||ufo.x>W+40))ufo=null}
+}
+function gameOver(){state='over';stT=0;burst(ship.x,SHIPY,'#5ef2c2',60,340);SND.over();if(score>best){best=score;try{localStorage.setItem('sw-best',best)}catch(e){}}}
+
+/* Zeichnen */
+function drawShip(x,y){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle='#5ef2c2';ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(7,-4);ctx.lineTo(18,6);ctx.lineTo(18,11);ctx.lineTo(-18,11);ctx.lineTo(-18,6);ctx.lineTo(-7,-4);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#1c8f74';ctx.fillRect(-18,8,36,3);
+ ctx.fillStyle='#e9fffa';ctx.beginPath();ctx.ellipse(0,-3,3.5,6,0,0,7);ctx.fill();
+ ctx.fillStyle=`rgba(255,${150+Math.random()*80|0},60,.9)`;ctx.beginPath();ctx.moveTo(-6,11);ctx.lineTo(0,17+Math.random()*5);ctx.lineTo(6,11);ctx.closePath();ctx.fill();
+ ctx.restore();
+}
+function drawUfo(x,y){ctx.fillStyle='#ff5fd2';ctx.beginPath();ctx.ellipse(x,y,22,7,0,0,7);ctx.fill();ctx.fillStyle='#ffd3f4';ctx.beginPath();ctx.ellipse(x,y-6,9,7,0,Math.PI,0);ctx.fill();
+ for(let i=-2;i<=2;i++){ctx.fillStyle=(Math.floor(time*8)+i)%2?'#ffd23f':'#fff';ctx.fillRect(x+i*8-1.5,y-1,3,3)}}
+function text(t,x,y,size,col,align){ctx.font=`${size}px ${FONT}`;ctx.textAlign=align||'center';ctx.textBaseline='middle';ctx.lineWidth=5;ctx.strokeStyle='#070a1f';ctx.strokeText(t,x,y);ctx.fillStyle=col||'#fff';ctx.fillText(t,x,y)}
+function draw(){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b1030');g.addColorStop(1,'#1a0b33');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ const neb=ctx.createRadialGradient(W*.75,H*.3,10,W*.75,H*.3,W*.45);neb.addColorStop(0,'#ff5fd222');neb.addColorStop(1,'#ff5fd200');ctx.fillStyle=neb;ctx.fillRect(0,0,W,H);
+ const neb2=ctx.createRadialGradient(W*.2,H*.75,10,W*.2,H*.75,W*.35);neb2.addColorStop(0,'#4dc3ff1c');neb2.addColorStop(1,'#4dc3ff00');ctx.fillStyle=neb2;ctx.fillRect(0,0,W,H);
+ for(const s of stars){ctx.globalAlpha=.3+.4*Math.abs(Math.sin(time+s.t));ctx.fillStyle='#fff';ctx.fillRect(s.x*W,(s.y*H+time*6*s.r)%H,s.r,s.r)}ctx.globalAlpha=1;
+ /* Steuerzonen andeuten */
+ if(state==='play'){const l=[...held.values()];ctx.fillStyle='#ffffff';for(const sd of[-1,1]){ctx.globalAlpha=l.includes(sd)?.12:.04;ctx.fillRect(sd<0?0:W/2,0,W/2,H)}
+  ctx.globalAlpha=.25;for(const sd of[-1,1]){const x=sd<0?safeL+26:W-safeR-26,y=H/2;ctx.beginPath();ctx.moveTo(x+sd*10,y);ctx.lineTo(x-sd*8,y-14);ctx.lineTo(x-sd*8,y+14);ctx.closePath();ctx.fill()}ctx.globalAlpha=1}
+ ctx.fillStyle='#5ef2c255';ctx.fillRect(0,SHIPY+16,W,1.5);
+ /* Flotte */
+ const fr=fleet.step%2;
+ for(const a of aliens){if(!a.alive)continue;const p=alienPos(a),d=ROWDEF[a.r];sprite(SPR[d.s][fr],p.x,p.y,3,d.c)}
+ if(ufo)drawUfo(ufo.x,safeT+42);
+ ctx.fillStyle='#fff';for(const s of shots){ctx.fillRect(s.x-1.5,s.y-7,3,12)}
+ for(const b of bombs){ctx.strokeStyle='#ff8a4d';ctx.lineWidth=2.5;ctx.beginPath();for(let i=0;i<4;i++){const yy=b.y-8+i*4;ctx.lineTo(b.x+(i%2?3:-3)*Math.sign(Math.sin(b.t*20)||1),yy)}ctx.stroke()}
+ if(state!=='over'&&(ship.inv<=0||Math.floor(ship.inv*10)%2))drawShip(ship.x,SHIPY);
+ for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.col;ctx.fillRect(p.x,p.y,p.s,p.s)}ctx.globalAlpha=1;
+ /* Anzeige */
+ const L=safeL+16,T=safeT+20;
+ text(String(score).padStart(5,'0'),L,T,18,'#fff','left');
+ text('Rekord '+best,L,T+20,10,'#9aa0d6','left');
+ for(let i=0;i<lives;i++){ctx.save();ctx.translate(W/2-24+i*24,T);ctx.scale(.55,.55);drawShip(0,0);ctx.restore()}
+ {const x=W-safeR-34,y=T;ctx.fillStyle=ctx.strokeStyle='#9aa0d6';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-12,y-5);ctx.lineTo(x-6,y-5);ctx.lineTo(x+1,y-11);ctx.lineTo(x+1,y+11);ctx.lineTo(x-6,y+5);ctx.lineTo(x-12,y+5);ctx.closePath();ctx.fill();
+  if(muted){ctx.beginPath();ctx.moveTo(x+6,y-6);ctx.lineTo(x+16,y+6);ctx.moveTo(x+16,y-6);ctx.lineTo(x+6,y+6);ctx.stroke()}else{ctx.beginPath();ctx.arc(x+2,y,7,-.8,.8);ctx.stroke();ctx.beginPath();ctx.arc(x+2,y,13,-.8,.8);ctx.stroke()}}
+ for(const l of labels){ctx.globalAlpha=Math.min(1,(1.8-l.t)*2);text(l.text,l.x||W/2,(l.y||H*.62)-l.t*20,l.x?14:26,l.x?'#ffd23f':'#fff');ctx.globalAlpha=1}
+ if(state==='title'){
+  sprite(SPR[2][Math.floor(time*2)%2],W/2-70,H*.22,5,'#ff5fd2');sprite(SPR[1][Math.floor(time*2)%2],W/2-25,H*.22,5,'#ffd23f');sprite(SPR[0][Math.floor(time*2)%2],W/2+20,H*.22,5,'#5ef2c2');
+  text('Sternenwacht',W/2,H*.5,34,'#fff');text('Links/rechts: linke oder rechte Bildschirmhälfte halten',W/2,H*.62,12,'#9aa0d6');text('Geschossen wird von selbst',W/2,H*.68,12,'#9aa0d6');
+  ctx.globalAlpha=.6+.4*Math.sin(time*4);text('Tippen zum Starten',W/2,H*.8,18,'#5ef2c2');ctx.globalAlpha=1}
+ if(state==='over'){ctx.fillStyle='rgba(7,10,31,.55)';ctx.fillRect(0,0,W,H);text('Game over',W/2,H*.4,36,'#ff5fd2');text(score+' Punkte · Welle '+wave,W/2,H*.53,16,'#fff');
+  if(stT>1){ctx.globalAlpha=.6+.4*Math.sin(time*4);text('Tippen zum Weiterspielen',W/2,H*.68,15,'#5ef2c2');ctx.globalAlpha=1}}
+}
+let last=performance.now();
+function loop(t){const dt=Math.max(0,Math.min(.033,(t-last)/1000));last=t;if(!paused)update(dt);draw();requestAnimationFrame(loop)}
+fit();requestAnimationFrame(loop);
+}</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{})</script>
+</body></html>
