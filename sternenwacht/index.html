@@ -165,8 +165,7 @@ function draw(){
  const neb2=ctx.createRadialGradient(W*.2,H*.75,10,W*.2,H*.75,W*.35);neb2.addColorStop(0,'#4dc3ff1c');neb2.addColorStop(1,'#4dc3ff00');ctx.fillStyle=neb2;ctx.fillRect(0,0,W,H);
  for(const s of stars){ctx.globalAlpha=.3+.4*Math.abs(Math.sin(time+s.t));ctx.fillStyle='#fff';ctx.fillRect(s.x*W,(s.y*H+time*6*s.r)%H,s.r,s.r)}ctx.globalAlpha=1;
  /* Steuerzonen andeuten */
- if(state==='play'){const l=[...held.values()];ctx.fillStyle='#ffffff';for(const sd of[-1,1]){ctx.globalAlpha=l.includes(sd)?.12:.04;ctx.fillRect(sd<0?0:W/2,0,W/2,H)}
-  ctx.globalAlpha=.25;for(const sd of[-1,1]){const x=sd<0?safeL+26:W-safeR-26,y=H/2;ctx.beginPath();ctx.moveTo(x+sd*10,y);ctx.lineTo(x-sd*8,y-14);ctx.lineTo(x-sd*8,y+14);ctx.closePath();ctx.fill()}ctx.globalAlpha=1}
+ if(state==='play'){ctx.fillStyle='#ffffff';ctx.globalAlpha=.25;for(const sd of[-1,1]){const x=sd<0?safeL+26:W-safeR-26,y=H/2;ctx.beginPath();ctx.moveTo(x+sd*10,y);ctx.lineTo(x-sd*8,y-14);ctx.lineTo(x-sd*8,y+14);ctx.closePath();ctx.fill()}ctx.globalAlpha=1}
  ctx.fillStyle='#5ef2c255';ctx.fillRect(0,SHIPY+16,W,1.5);
  /* Flotte */
  const fr=fleet.step%2;

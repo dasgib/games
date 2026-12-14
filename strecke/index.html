@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rennstrecke">
+<meta name="theme-color" content="#4fae55">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Rennstrecke</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Kinderzimmer-Rennbahn, laut und lustig
+   IDEA: ein Spielteppich mit Rennstrecke, die man selbst malt
+   PICTURE: der ganze Bildschirm ist Rasen, die gemalte Strecke wird zur Asphaltbahn mit Rennauto
+   COLOUR and TYPE: Rasengrün, Asphalt, Rennrot, Zielflaggen-Schwarzweiß; Bungee
+   LAYOUT: Vollbild, beide Ausrichtungen, nur ein Lautsprecher-Knopf */
+:root{--sat:env(safe-area-inset-top);--sar:env(safe-area-inset-right)}
+html,body{margin:0;height:100%;background:#4fae55;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="cv" aria-label="Rennstrecke zum Malen"></canvas>
+<script>{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),FONT='Bungee, system-ui, sans-serif';
+const ROAD=46,STEP=6,MAXV=620;
+let W=0,H=0,safeT=0,safeR=0,time=0;
+let raw=[],path=[],cum=[],len=0,drawing=false,pid=null,loop=false;
+const car={s:0,v:0,on:false,done:false,hue:0};
+let marks=[],smoke=[],confetti=[],flowers=[],laps=0;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+function fit(){
+ const cs=getComputedStyle(document.documentElement);safeT=parseFloat(cs.getPropertyValue('--sat'))||0;safeR=parseFloat(cs.getPropertyValue('--sar'))||0;
+ W=innerWidth;H=innerHeight;const d=window.devicePixelRatio||1;cv.width=Math.round(W*d);cv.height=Math.round(H*d);cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0);
+ flowers=Array.from({length:Math.round(W*H/9000)},()=>({x:rnd(0,W),y:rnd(0,H),h:[0,50,300,200][Math.floor(Math.random()*4)],r:rnd(2,3.5)}));
+}
+addEventListener('resize',()=>{fit();raw=[];path=[];car.on=false});
+
+/* Ton */
+let ac=null,master=null,noiseBuf=null,muted=false,eng=null;
+try{muted=localStorage.getItem('rs-mute')==='1'}catch(e){}
+function audioInit(){
+ try{if('audioSession' in navigator)navigator.audioSession.type='playback'}catch(e){}
+ try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.9;master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
+  const n=ac.sampleRate;noiseBuf=ac.createBuffer(1,n,n);const dd=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)dd[i]=Math.random()*2-1;
+  /* Motor: zwei Sägezähne durch einen Tiefpass, Tonhöhe folgt dem Tempo */
+  const o1=ac.createOscillator(),o2=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();o1.type=o2.type='sawtooth';o1.frequency.value=55;o2.frequency.value=55.7;f.type='lowpass';f.frequency.value=700;g.gain.value=0;
+  o1.connect(f);o2.connect(f);f.connect(g).connect(master);o1.start();o2.start();eng={o1,o2,f,g}}
+  ac.resume();if(ac.state!=='running'){const b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0)}}catch(e){}}
+function tone(f,d,type,vol,when,slide){if(!ac)return;try{const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||'square';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.06,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(master);o.start(t);o.stop(t+d+.02)}catch(e){}}
+function noise(d,vol,f1,f2,type){if(!ac)return;try{const t=ac.currentTime,s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;fl.type=type||'bandpass';fl.frequency.setValueAtTime(f1,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl).connect(g).connect(master);s.start(t,Math.random()*.5);s.stop(t+d+.02)}catch(e){}}
+const SND={
+ go:()=>[0,.25,.5].forEach((w,i)=>tone(i<2?440:880,i<2?.18:.35,'square',.06,w)),
+ screech:()=>noise(.25,.18,2600,1800),
+ honk:()=>{tone(392,.35,'square',.07,0);tone(494,.35,'square',.06,0);tone(392,.3,'square',.07,.42);tone(494,.3,'square',.06,.42)},
+ lap:()=>[784,1047].forEach((f,i)=>tone(f,.15,'triangle',.08,i*.08)),
+ draw:()=>tone(rnd(500,700),.03,'sine',.015)
+};
+function engine(v){if(!eng)return;const t=ac.currentTime,f=45+v*.32;eng.o1.frequency.setTargetAtTime(f,t,.05);eng.o2.frequency.setTargetAtTime(f*1.012,t,.05);eng.f.frequency.setTargetAtTime(400+v*2,t,.05);eng.g.gain.setTargetAtTime(car.on?.05+v/MAXV*.07:0,t,.08)}
+function toggleMute(){muted=!muted;try{localStorage.setItem('rs-mute',muted?'1':'0')}catch(e){}if(master)master.gain.value=muted?0:.9}
+
+/* Strecke: glätten und in gleichmäßigen Abständen neu abtasten */
+function build(){
+ let p=raw.slice();
+ for(let k=0;k<2;k++){if(p.length<3)break;const q=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];q.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75})}q.push(p[p.length-1]);p=q}
+ path=[p[0]];let need=STEP,prev=p[0];
+ for(let i=1;i<p.length;i++){const b=p[i];let d=Math.hypot(b.x-prev.x,b.y-prev.y);
+  while(d>=need){const t=need/d,q={x:prev.x+(b.x-prev.x)*t,y:prev.y+(b.y-prev.y)*t};path.push(q);prev=q;d=Math.hypot(b.x-prev.x,b.y-prev.y);need=STEP}
+  need-=d;prev=b}
+ cum=[0];for(let i=1;i<path.length;i++)cum.push(cum[i-1]+Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y));len=cum[cum.length-1]||0;
+}
+function at(s){
+ if(loop)s=((s%len)+len)%len;else s=Math.max(0,Math.min(len,s));
+ let lo=0,hi=cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(cum[m]<=s)lo=m;else hi=m}
+ const a=path[lo],b=path[Math.min(hi,path.length-1)],seg=(cum[hi]-cum[lo])||1,t=(s-cum[lo])/seg;
+ return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,a:Math.atan2(b.y-a.y,b.x-a.x)};
+}
+function curve(s){const a=at(s).a,b=at(s+28).a;let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d}
+
+/* Malen: Finger aufsetzen = neue Strecke, loslassen = Auto fährt los */
+cv.addEventListener('pointerdown',e=>{
+ audioInit();
+ if(e.clientX>W-safeR-64&&e.clientY<safeT+64){toggleMute();return}
+ if(pid!==null)return;pid=e.pointerId;drawing=true;car.on=false;car.done=false;raw=[{x:e.clientX,y:e.clientY}];path=[];marks=[];confetti=[];laps=0;engine(0);
+});
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid||!drawing)return;const l=raw[raw.length-1];if(Math.hypot(e.clientX-l.x,e.clientY-l.y)>=4){raw.push({x:e.clientX,y:e.clientY});if(raw.length%6===0)SND.draw()}});
+function up(e){
+ if(e.pointerId!==pid)return;pid=null;drawing=false;
+ if(raw.length<4){raw=[];return}
+ const a=raw[0],b=raw[raw.length-1];loop=Math.hypot(a.x-b.x,a.y-b.y)<50&&raw.length>20; /* Ende nah am Anfang: Rundkurs */
+ if(loop)raw.push({x:a.x,y:a.y});
+ build();if(len<60){path=[];return}
+ car.s=0;car.v=0;car.on=true;car.hue=Math.floor(rnd(0,360));SND.go();
+}
+for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,up);
+for(const ev of['touchend','click'])document.addEventListener(ev,audioInit,{passive:true}); /* iOS gibt Ton erst beim Loslassen frei */
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+
+function update(dt){
+ time+=dt;
+ if(car.on){
+  const c=Math.abs(curve(car.s)),target=MAXV*(1-Math.min(.55,c*1.4));
+  car.v+=Math.max(-1600*dt,Math.min(900*dt,target-car.v));
+  if(!loop){const rest=len-car.s;car.v=Math.min(car.v,Math.sqrt(2*1400*Math.max(0,rest))+20)} /* vor dem Ziel bremsen */
+  car.s+=car.v*dt;
+  if(loop&&car.s>=len){car.s-=len;laps++;SND.lap()}
+  if(!loop&&car.s>=len-.5){car.s=len;car.on=false;car.done=true;car.v=0;SND.honk();const p=at(len);for(let i=0;i<70;i++)confetti.push({x:p.x,y:p.y,vx:rnd(-220,220),vy:rnd(-380,-120),h:rnd(0,360),life:rnd(1.4,2.2),r:rnd(0,6),vr:rnd(-10,10)})}
+  /* Reifenspuren und Qualm in scharfen Kurven */
+  if(c>.28&&car.v>260){const p=at(car.s),sx=Math.cos(p.a),sy=Math.sin(p.a);
+   for(const side of[-1,1])marks.push({x:p.x-sx*11-sy*7*side,y:p.y-sy*11+sx*7*side,t:6});
+   if(Math.random()<.5)smoke.push({x:p.x-sx*14,y:p.y-sy*14,r:rnd(4,8),life:.8,vx:rnd(-20,20),vy:rnd(-20,20)});
+   if(Math.random()<.08)SND.screech()}
+ }
+ engine(car.v);
+ for(const m of marks)m.t-=dt;marks=marks.filter(m=>m.t>0);if(marks.length>1500)marks.splice(0,marks.length-1500);
+ for(const s of smoke){s.life-=dt;s.r+=dt*22;s.x+=s.vx*dt;s.y+=s.vy*dt}smoke=smoke.filter(s=>s.life>0);
+ for(const c of confetti){c.life-=dt;c.vy+=500*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.r+=c.vr*dt}confetti=confetti.filter(c=>c.life>0);
+}
+
+/* Zeichnen */
+function strokePath(pts,w,col,dash){if(pts.length<2)return;ctx.lineWidth=w;ctx.strokeStyle=col;ctx.lineCap=ctx.lineJoin='round';ctx.setLineDash(dash||[]);ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);ctx.stroke();ctx.setLineDash([])}
+function checkered(p,a,w){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);const n=6,q=w/n;for(let i=0;i<n;i++)for(let j=0;j<2;j++){ctx.fillStyle=(i+j)%2?'#111':'#fff';ctx.fillRect(-q+j*q,-w/2+i*q,q,q)}ctx.restore()}
+function drawCar(){
+ const p=at(car.s);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);
+ ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(2,3,19,10,0,0,7);ctx.fill();
+ ctx.fillStyle='#1b1b1f';for(const [x,y] of[[-10,-10],[-10,10],[10,-10],[10,10]]){ctx.beginPath();ctx.roundRect?ctx.roundRect(x-5,y-3,10,6,2):ctx.rect(x-5,y-3,10,6);ctx.fill()}
+ ctx.fillStyle=`hsl(${car.hue},80%,50%)`;ctx.beginPath();ctx.roundRect?ctx.roundRect(-18,-8,36,16,6):ctx.rect(-18,-8,36,16);ctx.fill();
+ ctx.fillRect(-20,-10,5,20);
+ ctx.fillStyle=`hsl(${car.hue},80%,68%)`;ctx.fillRect(-12,-2,26,4);
+ ctx.fillStyle='#bfe6ff';ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(9,-5);ctx.lineTo(9,5);ctx.lineTo(2,6);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#fff9c4';ctx.fillRect(16,-7,3,4);ctx.fillRect(16,3,3,4);
+ ctx.restore();
+}
+function label(t,x,y,size){ctx.font=`${size}px ${FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=6;ctx.strokeStyle='#2c6b31';ctx.strokeText(t,x,y);ctx.fillStyle='#fff';ctx.fillText(t,x,y)}
+function draw(){
+ ctx.fillStyle='#4fae55';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#57b85d';for(let x=-H;x<W;x+=70){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+35,0);ctx.lineTo(x+35+H,H);ctx.lineTo(x+H,H);ctx.closePath();ctx.fill()}
+ for(const f of flowers){ctx.fillStyle=`hsl(${f.h},85%,${f.h===50?60:75}%)`;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.fill()}
+ const pts=path.length?path:raw;
+ strokePath(pts,ROAD+10,'#ffffff');strokePath(pts,ROAD+4,'#d9534f',[10,10]);strokePath(pts,ROAD,'#3d4148');strokePath(pts,3,'#ffd23f',[14,14]);
+ ctx.fillStyle='rgba(20,20,20,.55)';for(const m of marks){ctx.globalAlpha=Math.min(1,m.t/3)*.6;ctx.fillRect(m.x-1.6,m.y-1.6,3.2,3.2)}ctx.globalAlpha=1;
+ if(path.length>2){const s=at(0);checkered(s,s.a,ROAD);if(!loop){const e=at(len);checkered(e,e.a,ROAD);
+   ctx.save();ctx.translate(e.x,e.y);ctx.strokeStyle='#333';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-40);ctx.stroke();for(let i=0;i<3;i++)for(let j=0;j<4;j++){ctx.fillStyle=(i+j)%2?'#111':'#fff';ctx.fillRect(j*6+Math.sin(time*6+j)*1.5,-40+i*6,6,6)}ctx.restore()}}
+ for(const s of smoke){ctx.globalAlpha=s.life*.6;ctx.fillStyle='#e8e8e8';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}ctx.globalAlpha=1;
+ if(path.length>2&&(car.on||car.done))drawCar();
+ for(const c of confetti){ctx.save();ctx.globalAlpha=Math.min(1,c.life);ctx.translate(c.x,c.y);ctx.rotate(c.r);ctx.fillStyle=`hsl(${c.h},90%,60%)`;ctx.fillRect(-4,-2,8,4);ctx.restore()}
+ if(loop&&laps>0)label(laps+(laps===1?' Runde':' Runden'),W/2,safeT+34,20);
+ if(!raw.length&&!path.length){ctx.globalAlpha=.75+.25*Math.sin(time*3);label('Male eine Strecke!',W/2,H/2-14,Math.min(30,W*.07));ctx.globalAlpha=1;label('Finger hochheben = Auto fährt los',W/2,H/2+22,13)}
+ {const x=W-safeR-34,y=safeT+30;ctx.fillStyle=ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-12,y-5);ctx.lineTo(x-6,y-5);ctx.lineTo(x+1,y-11);ctx.lineTo(x+1,y+11);ctx.lineTo(x-6,y+5);ctx.lineTo(x-12,y+5);ctx.closePath();ctx.fill();
+  if(muted){ctx.beginPath();ctx.moveTo(x+6,y-6);ctx.lineTo(x+16,y+6);ctx.moveTo(x+16,y-6);ctx.lineTo(x+6,y+6);ctx.stroke()}else{ctx.beginPath();ctx.arc(x+2,y,7,-.8,.8);ctx.stroke();ctx.beginPath();ctx.arc(x+2,y,13,-.8,.8);ctx.stroke()}}
+}
+let last=performance.now();
+function frame(t){const dt=Math.max(0,Math.min(.033,(t-last)/1000));last=t;update(dt);draw();requestAnimationFrame(frame)}
+document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden&&eng)eng.g.gain.value=0});
+fit();requestAnimationFrame(frame);
+}</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(()=>{})</script>
+</body></html>
