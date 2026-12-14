@@ -62,7 +62,8 @@ function audioInit(){
  try{if('audioSession' in navigator)navigator.audioSession.type='playback'}catch(e){} /* spielt auch bei Stummschalter */
  try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();const comp=ac.createDynamicsCompressor();master=ac.createGain();master.gain.value=muted?0:.9;master.connect(comp).connect(ac.destination);
   const n=ac.sampleRate;noiseBuf=ac.createBuffer(1,n,n);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}
-  ac.resume()}catch(e){}}
+  ac.resume();
+  if(ac.state!=='running'){const b=ac.createBuffer(1,1,22050),src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);src.start(0)}}catch(e){}} /* stiller Puffer: Freischalt-Trick für iOS */
 function toggleMute(){muted=!muted;try{localStorage.setItem('kl-mute',muted?'1':'0')}catch(e){}if(master)master.gain.value=muted?0:.9}
 function tone(f,d,type,vol,when,slide){if(!ac)return;try{const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||'triangle';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.1,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(master);o.start(t);o.stop(t+d+.02)}catch(e){}}
@@ -111,6 +112,8 @@ function drop(c){
  started=true;cur.phase='slide';cur.tc=c;cur.tb=colHeight(c);cur.sx=cur.x;cur.sy=cur.y;cur.t=0;SND.whoosh();
 }
 cv.addEventListener('pointerdown',tap);
+/* iOS gibt Ton erst beim Loslassen frei (touchend/click), nicht beim Aufsetzen des Fingers */
+for(const ev of['touchend','click'])document.addEventListener(ev,audioInit,{passive:true});
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 
 function physics(b,dt){

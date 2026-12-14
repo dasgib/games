@@ -58,7 +58,8 @@ try{muted=localStorage.getItem('dr-mute')==='1'}catch(e){}
 function audioInit(){
  try{if('audioSession' in navigator)navigator.audioSession.type='playback'}catch(e){}
  try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.9;master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
-  const n=ac.sampleRate;noiseBuf=ac.createBuffer(1,n,n);const dd=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)dd[i]=Math.random()*2-1}ac.resume()}catch(e){}}
+  const n=ac.sampleRate;noiseBuf=ac.createBuffer(1,n,n);const dd=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)dd[i]=Math.random()*2-1}ac.resume();
+  if(ac.state!=='running'){const b=ac.createBuffer(1,1,22050),src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);src.start(0)}}catch(e){}} /* stiller Puffer: Freischalt-Trick für iOS */
 function tone(f,d,type,vol,when,slide){if(!ac)return;try{const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||'triangle';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.1,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(master);o.start(t);o.stop(t+d+.02)}catch(e){}}
 function noise(d,vol,when,f1,f2,type){if(!ac)return;try{const t=ac.currentTime+(when||0),s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;fl.type=type||'lowpass';fl.frequency.setValueAtTime(f1,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(fl).connect(g).connect(master);s.start(t,Math.random()*.5);s.stop(t+d+.02)}catch(e){}}
 const SND={
@@ -83,6 +84,8 @@ function tap(e){
  started=true;dragon.vy=FLAP;SND.flap();
 }
 cv.addEventListener('pointerdown',tap);
+/* iOS gibt Ton erst beim Loslassen frei (touchend/click), nicht beim Aufsetzen des Fingers */
+for(const ev of['touchend','click'])document.addEventListener(ev,audioInit,{passive:true});
 addEventListener('keydown',e=>{if(e.key===' '||e.key==='ArrowUp'){e.preventDefault();tap({clientX:0,clientY:H*scale})}});
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 document.addEventListener('visibilitychange',()=>{last=performance.now()});
