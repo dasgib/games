@@ -41,4 +41,5 @@ document.getElementById('close').addEventListener('click',()=>ov.hidden=true);
 ov.addEventListener('click',e=>{if(e.target===ov)ov.hidden=true});
 addEventListener('keydown',e=>{if(e.key==='Escape')ov.hidden=true});
 }</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body></html>
