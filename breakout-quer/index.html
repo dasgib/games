@@ -91,7 +91,7 @@ function beep(f,d){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGa
 let landA=90;
 function screenTilt(e){const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,dx=Math.cos(b)*Math.sin(g),dy=-Math.sin(b);
  if(Math.abs(dx)>.3)landA=dx>0?90:270;
- const s=innerWidth>innerHeight?(landA===90?-dy:dy):dx;return Math.asin(Math.max(-1,Math.min(1,s)))*180/Math.PI}
+ const s=innerWidth>innerHeight?(landA===90?dy:-dy):dx; /* Vorzeichen auf dem Gerät geprüft: so herum stimmt es */return Math.asin(Math.max(-1,Math.min(1,s)))*180/Math.PI}
 let mode='tilt',neutral=null,tilt=0,gotTilt=false,listening=false,samples=[],target=null;
 const keys={l:0,r:0};
 function onOri(e){if(e.beta==null||e.gamma==null)return;gotTilt=true;const t=screenTilt(e);
