@@ -239,9 +239,10 @@ function draw(){
  ctx.textAlign='center';ctx.textBaseline='middle';
  for(const l of labels){const k=l.t/1.4,s=1+Math.min(1,l.t*6)*.4;ctx.save();ctx.globalAlpha=1-k*k;ctx.translate(l.x,l.y-k*60);ctx.scale(s,s);ctx.font=`${Math.round(Math.max(26,W*.09))}px ${FONT}`;ctx.lineWidth=6;ctx.strokeStyle='#160f3d';ctx.strokeText(l.text,0,0);ctx.fillStyle='#fff';ctx.fillText(l.text,0,0);ctx.restore()}
  /* Stufen-Knopf */
- {const x=16,y=safeT+20,w=134,h=40;ctx.fillStyle='#ffffff14';rr(x,y,w,h,20);ctx.fill();ctx.strokeStyle='#ffffff30';ctx.lineWidth=1.5;rr(x+.5,y+.5,w-1,h-1,20);ctx.stroke();
-  ctx.textAlign='left';ctx.font=`12px ${FONT}`;ctx.fillStyle='#b9b0ff';ctx.fillText('Stufe',x+14,y+h/2+1);
-  for(let i=0;i<LEVELS.length;i++){ctx.fillStyle=i<level?'#5ef2c2':'#ffffff30';ctx.beginPath();ctx.arc(x+66+i*14,y+h/2,5,0,7);ctx.fill()}
+ {ctx.font=`12px ${FONT}`;const tw=ctx.measureText('Stufe').width,d0=14+tw+14,x=16,y=safeT+20,h=40,w=d0+(LEVELS.length-1)*14+5+14;
+  ctx.fillStyle='#ffffff14';rr(x,y,w,h,20);ctx.fill();ctx.strokeStyle='#ffffff30';ctx.lineWidth=1.5;rr(x+.5,y+.5,w-1,h-1,20);ctx.stroke();
+  ctx.textAlign='left';ctx.fillStyle='#b9b0ff';ctx.fillText('Stufe',x+14,y+h/2+1);
+  for(let i=0;i<LEVELS.length;i++){ctx.fillStyle=i<level?'#5ef2c2':'#ffffff30';ctx.beginPath();ctx.arc(x+d0+5+i*14,y+h/2,5,0,7);ctx.fill()}
   ctx.textAlign='center'}
  /* Lautsprecher */
  {const x=W-36,y=safeT+40;ctx.fillStyle=ctx.strokeStyle='#b9b0ff';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-12,y-5);ctx.lineTo(x-6,y-5);ctx.lineTo(x+1,y-11);ctx.lineTo(x+1,y+11);ctx.lineTo(x-6,y+5);ctx.lineTo(x-12,y+5);ctx.closePath();ctx.fill();
