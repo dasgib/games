@@ -29,7 +29,7 @@ const FONT='Bungee, system-ui, sans-serif';
 const LEVELS=[{C:3,R:3,half:0},{C:4,R:4,half:0},{C:5,R:5,half:0},{C:5,R:5,half:.4},{C:5,R:5,half:.4,fall:true}];
 let level=1;try{level=Math.min(5,Math.max(1,+localStorage.getItem('kl-level')||1))}catch(e){}
 let W=0,H=0,safeT=0,safeB=0,L={C:3,R:3,cs:0,x0:0,y0:0,bottom:0,mini:0,topY:0};
-let pieces=[],ids=0,cur=null,hue=Math.random()*360,rows=0,started=false,time=0,lastFx=-1,pending=null;
+let go=null,pieces=[],ids=0,cur=null,hue=Math.random()*360,rows=0,started=false,time=0,lastFx=-1,pending=null;
 let parts=[],rings=[],beams=[],labels=[],timers=[],flash=0,flashHue=0,shake=0;
 const stars=Array.from({length:70},()=>[Math.random(),Math.random(),Math.random()*1.4+.4,Math.random()*6]);
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -82,6 +82,7 @@ const SND={
   ()=>{[523,659,784,988,1175,1319,1568,1976].forEach((f,i)=>tone(f,.45,'triangle',.08,i*.05))}         /* Sternenwirbel */
  ],
  crackle:()=>{noise(.28,.4,0,4000,300);for(let i=0;i<12;i++)noise(.03,.18,.08+Math.random()*.45,5000,2000,'highpass')},
+ sad:()=>{tone(392,.4,'sawtooth',.07,.5,370);tone(349,.4,'sawtooth',.07,.95,330);tone(311,1.2,'sawtooth',.07,1.4,200)},
  cheer:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.25,'square',.045,.3+i*.08))
 };
 
@@ -93,10 +94,11 @@ function spawn(){
  const h=cfg().half&&Math.random()<cfg().half?1:2;
  cur={hue,h,x:W/2,y:-L.cs,vy:0,ty:L.topY,phase:'spawn'};
  let ok=false;for(let c=0;c<L.C;c++)if(fits(c,h))ok=true;
- if(!ok){cur.phase='gone';later(boardFull,.5)}
+ if(!ok){cur.phase='gone';later(gameOver,.3)}
 }
 function tap(e){
  audioInit();
+ if(go){if(go.t>1.2){go=null;spawn()}return}
  if(e.clientX>W-64&&e.clientY<safeT+70){toggleMute();if(!muted)SND.spawn();return}
  if(e.clientX<160&&e.clientY<safeT+70){setLevel(level%LEVELS.length+1);return}
  const c=Math.floor((e.clientX-L.x0)/L.cs),rt=Math.floor((e.clientY-L.y0)/L.cs);
@@ -128,7 +130,7 @@ function update(dt){
    const dur=Math.max(1.6,4.5*Math.pow(.96,rows));cur.y+=(L.y0-L.topY)/dur*dt;
    if(cur.y+L.cs*.45>=L.y0-L.cs*.1){const c0=Math.max(0,Math.min(L.C-1,Math.floor((cur.x-L.x0)/L.cs)));
     let best=-1;for(let d=0;d<L.C&&best<0;d++)for(const c of[c0-d,c0+d])if(best<0&&c>=0&&c<L.C&&fits(c,cur.h))best=c;
-    if(best>=0)drop(best);else{cur.phase='gone';boardFull()}}}
+    if(best>=0)drop(best);else{cur.phase='gone';gameOver()}}}
   else if(cur.phase==='slide'){cur.t=Math.min(1,cur.t+dt/.14);const k=1-Math.pow(1-cur.t,3);cur.x=cur.sx+(cellX(cur.tc)-cur.sx)*k;cur.y=cur.sy-18*Math.sin(k*Math.PI);
    if(cur.t>=1){cur.phase='drop';cur.vy=200;cur.ty=pieceTY({bottom:cur.tb,h:cur.h})}}
   else if(cur.phase==='drop'){
@@ -146,18 +148,21 @@ function update(dt){
  parts=parts.filter(p=>p.life>0);
  for(const g of rings){g.d-=dt;if(g.d<0){g.r+=g.v*dt;g.life-=dt}}rings=rings.filter(g=>g.life>0);
  for(const b of beams)b.t+=dt;beams=beams.filter(b=>b.t<b.dur);
+ if(go)go.t+=dt;
  for(const l of labels)l.t+=dt;labels=labels.filter(l=>l.t<1.4);
  flash=Math.max(0,flash-dt*2.2);shake=Math.max(0,shake-dt*40);
 }
-function fire(tiles,y,text){
+function fire(tiles,y,text,sad){
  let k;do{k=Math.floor(Math.random()*FX.length)}while(k===lastFx&&FX.length>1);lastFx=k;
- FX[k](tiles,y);SND.fx[k]();SND.cheer();
+ FX[k](tiles,y);SND.fx[k]();if(sad)return;SND.cheer();
  labels.push({text,x:W/2,y:y-L.cs*.2,t:0});
 }
 function checkRows(){
  const full=[];
  for(let r=0;r<2*L.R;r++){let all=true;for(let c=0;c<L.C;c++)if(!covering(c,r)){all=false;break}if(all)full.push(r)}
- if(!full.length){later(spawn,.05);return}
+ if(!full.length){
+  let top=false;for(let c=0;c<L.C;c++)if(colHeight(c)>=2*L.R)top=true; /* Turm bis oben: Game over */
+  later(top?gameOver:spawn,top?.35:.05);return}
  const tiles=[];
  for(const r of full)for(let c=0;c<L.C;c++)tiles.push({x:cellX(c),y:L.bottom-r*L.mini-L.mini/2,hue:covering(c,r).hue,half:true});
  rows++;
@@ -173,12 +178,11 @@ function checkRows(){
  pieces=keep;
  later(()=>{for(const p of pieces){p.bottom-=p.drop;p.drop=0;p.ty=pieceTY(p)}later(spawn,.25)},.45);
 }
-function boardFull(){
+function gameOver(){
  const tiles=[];for(const p of pieces)for(let i=0;i<p.h;i++)tiles.push({x:p.x,y:L.bottom-(p.bottom+i)*L.mini-L.mini/2,hue:p.hue,half:true});
- cur=null;pieces=[];
- if(!tiles.length){later(spawn,.2);return}
- fire(tiles,L.y0+L.R*L.cs/2,'Nochmal!');
- later(spawn,.9);
+ cur=null;pieces=[];pending=null;rows=0;go={t:0};
+ if(tiles.length)fire(tiles,L.y0+L.R*L.cs/2,'',true);
+ SND.sad();
 }
 
 /* Effekte */
@@ -207,6 +211,16 @@ function drawPiece(b){
  ctx.save();ctx.translate(b.x+(b.wig>0?Math.sin(b.wig*60)*5:0),b.y+ph/2);ctx.scale(sx,sy);ctx.translate(0,-ph/2);
  for(let r=0;r<h;r++)for(let c=0;c<2;c++)quad(-s/2+c*(q+gap),-ph/2+r*(q+gap),q,b.hue);
  ctx.restore();
+}
+function drawSkull(s){
+ if(s<=1)return;ctx.fillStyle='#f3f1ff';ctx.shadowColor='#ff5d73';ctx.shadowBlur=30;
+ ctx.beginPath();ctx.arc(0,-s*.08,s*.46,0,7);ctx.fill();rr(-s*.28,s*.12,s*.56,s*.36,s*.1);ctx.fill();ctx.shadowBlur=0;
+ ctx.fillStyle='#160f3d';
+ for(const x of[-1,1]){ctx.beginPath();ctx.ellipse(x*s*.18,-s*.06,s*.13,s*.15,0,0,7);ctx.fill()}
+ ctx.beginPath();ctx.moveTo(0,s*.08);ctx.lineTo(-s*.06,s*.19);ctx.lineTo(s*.06,s*.19);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#160f3d';ctx.lineWidth=Math.max(2,s*.035);ctx.lineCap='round';
+ for(const x of[-.12,0,.12]){ctx.beginPath();ctx.moveTo(x*s,s*.3);ctx.lineTo(x*s,s*.44);ctx.stroke()}
+ ctx.fillStyle='#ff5d73';for(const x of[-1,1]){ctx.beginPath();ctx.arc(x*s*.18,-s*.06,s*.035,0,7);ctx.fill()}
 }
 function drawPart(p){
  const a=Math.max(0,Math.min(1,p.life/p.max*1.6));ctx.globalAlpha=a;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
@@ -253,6 +267,13 @@ function draw(){
  /* Zähler */
  ctx.font=`34px ${FONT}`;ctx.fillStyle='#fff';ctx.fillText(rows,W/2,safeT+40);
  ctx.font=`13px ${FONT}`;ctx.fillStyle='#b9b0ff';ctx.fillText(rows===1?'Reihe':'Reihen',W/2,safeT+64);
+ if(go){ /* Game over: Totenkopf */
+  const k=Math.min(1,go.t/.5),e=1-Math.pow(1-k,3)*Math.cos(k*6)*1,sz=Math.min(W*.45,220)*Math.max(0,e);
+  ctx.fillStyle=`rgba(10,6,30,${.6*k})`;ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.translate(W/2,H*.42);ctx.rotate(Math.sin(go.t*2.2)*.08);drawSkull(sz);ctx.restore();
+  ctx.globalAlpha=k;ctx.font=`${Math.round(Math.max(30,W*.1))}px ${FONT}`;ctx.lineWidth=7;ctx.strokeStyle='#160f3d';ctx.strokeText('Game over',W/2,H*.42+Math.min(W*.45,220)*.75);ctx.fillStyle='#ff5d73';ctx.fillText('Game over',W/2,H*.42+Math.min(W*.45,220)*.75);
+  if(go.t>1.2){ctx.globalAlpha=.6+.4*Math.sin(go.t*4);ctx.font=`15px ${FONT}`;ctx.fillStyle='#fff';ctx.fillText('Tippen zum Weiterspielen',W/2,H*.42+Math.min(W*.45,220)*.75+48)}
+  ctx.globalAlpha=1}
  if(!started&&cur&&cur.phase==='wait'){ctx.font=`15px ${FONT}`;ctx.fillStyle='#ffffffcc';ctx.fillText('Tippe auf eine Spalte',W/2,L.y0-30)}
 }
 let last=performance.now();
