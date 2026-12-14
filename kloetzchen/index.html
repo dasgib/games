@@ -57,9 +57,10 @@ function spawn(){hue=(hue+137.5)%360;cur={hue,x:W/2,y:-L.cs,vy:0,ty:L.topY,phase
 function tap(e){
  audioInit();
  if(!cur||(cur.phase!=='wait'&&cur.phase!=='spawn'))return;
- const c=Math.floor((e.clientX-L.x0)/L.cs),r=Math.floor((e.clientY-L.y0)/L.cs);
- if(c<0||c>2||r<0||r>2)return;
- if(grid[r][c]){grid[r][c].wig=.35;tone(180,.08,'square',.04);return}
+ const c=Math.floor((e.clientX-L.x0)/L.cs),rt=Math.floor((e.clientY-L.y0)/L.cs);
+ if(c<0||c>2||rt<0||rt>2)return;
+ let r=2;while(r>=0&&grid[r][c])r--; /* fällt in die unterste freie Zelle der Spalte */
+ if(r<0){grid[0][c].wig=.35;tone(180,.08,'square',.04);return}
  started=true;cur.phase='slide';cur.tr=r;cur.tc=c;cur.sx=cur.x;cur.sy=cur.y;cur.t=0;tone(700,.08,'sine',.05,0,1100);
 }
 cv.addEventListener('pointerdown',tap);
@@ -173,7 +174,7 @@ function draw(){
  /* Zähler */
  ctx.font=`34px ${FONT}`;ctx.fillStyle='#fff';ctx.fillText(rows,W/2,safeT+40);
  ctx.font=`13px ${FONT}`;ctx.fillStyle='#b9b0ff';ctx.fillText(rows===1?'Reihe':'Reihen',W/2,safeT+64);
- if(!started&&cur&&cur.phase==='wait'){ctx.font=`15px ${FONT}`;ctx.fillStyle='#ffffffcc';ctx.fillText('Tippe auf ein freies Feld',W/2,L.y0-34)}
+ if(!started&&cur&&cur.phase==='wait'){ctx.font=`15px ${FONT}`;ctx.fillStyle='#ffffffcc';ctx.fillText('Tippe auf eine Spalte',W/2,L.y0-34)}
 }
 let last=performance.now();
 function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)}
