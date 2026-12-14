@@ -43,6 +43,8 @@ const covering=(c,r)=>pieces.find(p=>p.c===c&&p.bottom<=r&&r<p.bottom+p.h);
 
 function fit(){
  const cs0=getComputedStyle(document.documentElement);safeT=parseFloat(cs0.getPropertyValue('--sat'))||0;safeB=parseFloat(cs0.getPropertyValue('--sab'))||0;
+ /* Als Home-Bildschirm-App meldet iOS den Statusleisten-Abstand nicht immer: mindestens 59 Punkte freihalten */
+ if(navigator.standalone||matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)safeT=Math.max(safeT,59);
  W=innerWidth;H=innerHeight;const d=window.devicePixelRatio||1;cv.width=Math.round(W*d);cv.height=Math.round(H*d);cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0);
  /* unten bewusst ein Streifen frei: iOS meldet als Home-Bildschirm-App die Höhe nicht zuverlässig */
  const BOTTOM=safeB+72,{C,R}=cfg(),top=safeT+80,cs=Math.min(W*.92/C,(H-BOTTOM-top)/(R+1.5));
