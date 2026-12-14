@@ -85,9 +85,13 @@ function beep(f,d){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGa
 
 /* Neigung: Schwerkraft aus beta/gamma, projiziert auf die waagerechte Bildschirmachse.
    Funktioniert in beiden Querlagen, flach gehalten wie aufrecht (Lenkrad). */
-function screenAngle(){let a=typeof window.orientation==='number'?window.orientation:(screen.orientation?screen.orientation.angle:0);return((a%360)+360)%360}
-function screenTilt(e){const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,dx=Math.cos(b)*Math.sin(g),dy=-Math.sin(b),a=screenAngle();
- const s=a===90?-dy:a===270?dy:a===180?-dx:dx;return Math.asin(Math.max(-1,Math.min(1,s)))*180/Math.PI}
+/* Querlage aus der Schwerkraft selbst bestimmen statt aus window.orientation/screen.orientation –
+   die meldet iOS nicht auf jedem Gerät zuverlässig (z. B. iPhone 13 mini). Im Querformat zeigt die
+   Schwerkraft entlang der kurzen Geräteachse: nach rechts (dx>0) = oben links gedreht (90°), sonst 270°. */
+let landA=90;
+function screenTilt(e){const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,dx=Math.cos(b)*Math.sin(g),dy=-Math.sin(b);
+ if(Math.abs(dx)>.3)landA=dx>0?90:270;
+ const s=innerWidth>innerHeight?(landA===90?-dy:dy):dx;return Math.asin(Math.max(-1,Math.min(1,s)))*180/Math.PI}
 let mode='tilt',neutral=null,tilt=0,gotTilt=false,listening=false,samples=[],target=null;
 const keys={l:0,r:0};
 function onOri(e){if(e.beta==null||e.gamma==null)return;gotTilt=true;const t=screenTilt(e);
